@@ -70,9 +70,16 @@ def register():
         otp = str(random.randint(100000, 999999))
         session['otp'], session['temp_user'] = otp, {"username":username,"email":email,"password":password}
 
-        msg = Message("EZ Checker OTP", sender=app.config['MAIL_USERNAME'], recipients=[email])
-        msg.body = f"Your verification code is: {otp}"
-        mail.send(msg)
+        # --- RENDER WORKAROUND ---
+        # 1. Print the OTP to your Render Logs so you can see it
+        print(f"\n\n========== OTP FOR {email} IS: {otp} ==========\n\n", flush=True)
+        
+        # 2. Comment out the Flask-Mail code so Render doesn't hang
+        # msg = Message("EZ Checker OTP", sender=app.config['MAIL_USERNAME'], recipients=[email])
+        # msg.body = f"Your verification code is: {otp}"
+        # mail.send(msg)
+        # -------------------------
+
         return redirect(url_for("verify"))
     return render_template("register.html")
 
@@ -175,8 +182,15 @@ def forgot():
         if user:
             token = serializer.dumps(email, salt='reset-password')
             link = url_for('reset_password', token=token, _external=True)
-            msg = Message("Password Reset", sender=app.config['MAIL_USERNAME'], recipients=[email])
-            msg.body = f"Reset Link: {link}"; mail.send(msg)
+            
+            # --- RENDER WORKAROUND ---
+            print(f"\n\n========== RESET LINK FOR {email}: {link} ==========\n\n", flush=True)
+            
+            # msg = Message("Password Reset", sender=app.config['MAIL_USERNAME'], recipients=[email])
+            # msg.body = f"Reset Link: {link}"
+            # mail.send(msg)
+            # -------------------------
+            
     return render_template("forgot.html")
 
 @app.route("/reset/<token>", methods=["GET","POST"])
