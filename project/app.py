@@ -5,7 +5,6 @@ from flask import Flask, render_template, request, redirect, url_for, flash, jso
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
-from flask_mail import Mail, Message
 from itsdangerous import URLSafeTimedSerializer
 
 app = Flask(__name__)
@@ -18,14 +17,6 @@ db = SQLAlchemy(app)
 
 login_manager = LoginManager(app)
 login_manager.login_view = "login"
-
-# EMAIL CONFIG (Update password with your App Password)
-app.config['MAIL_SERVER'] = 'smtp.gmail.com'
-app.config['MAIL_PORT'] = 587
-app.config['MAIL_USE_TLS'] = True
-app.config['MAIL_USERNAME'] = 'ezilnithi8@gmail.com'
-app.config['MAIL_PASSWORD'] = 'mflwasfnjcrgevge'
-mail = Mail(app)
 
 serializer = URLSafeTimedSerializer(app.config['SECRET_KEY'])
 
@@ -62,37 +53,18 @@ def login():
 @app.route("/register", methods=["GET","POST"])
 def register():
     if request.method == "POST":
-        username, email = request.form['username'], request.form['email']
+        username, email, password_raw = request.form['username'], request.form['email'], request.form['password']
+        
         if User.query.filter_by(username=username).first() or User.query.filter_by(email=email).first():
             return render_template("register.html", error="User already exists!")
         
-        password = generate_password_hash(request.form['password'])
-        otp = str(random.randint(100000, 999999))
-        session['otp'], session['temp_user'] = otp, {"username":username,"email":email,"password":password}
-
-        # --- RENDER WORKAROUND ---
-        # 1. Print the OTP to your Render Logs so you can see it
-        print(f"\n\n========== OTP FOR {email} IS: {otp} ==========\n\n", flush=True)
+        hashed_password = generate_password_hash(password_raw)
+        db.session.add(User(username=username, email=email, password=hashed_password))
+        db.session.commit()
         
-        # 2. Comment out the Flask-Mail code so Render doesn't hang
-        # msg = Message("EZ Checker OTP", sender=app.config['MAIL_USERNAME'], recipients=[email])
-        # msg.body = f"Your verification code is: {otp}"
-        # mail.send(msg)
-        # -------------------------
-
-        return redirect(url_for("verify"))
+        return redirect(url_for("login"))
+        
     return render_template("register.html")
-
-@app.route("/verify", methods=["GET","POST"])
-def verify():
-    if request.method == "POST":
-        if request.form['otp'] == session.get('otp'):
-            u = session.get('temp_user')
-            db.session.add(User(username=u['username'], email=u['email'], password=u['password']))
-            db.session.commit()
-            session.pop('otp'); session.pop('temp_user')
-            return redirect(url_for("login"))
-    return render_template("verify.html")
 
 @app.route("/logout")
 @login_required
@@ -151,9 +123,9 @@ def history():
 def admin():
     if current_user.username != 'admin': return redirect(url_for("scanner"))
     return render_template("admin.html", users=User.query.all(), total=User.query.count(),
-                           total_scans=ScanHistory.query.count(),
-                           high_risk=ScanHistory.query.filter_by(level="High Risk").count(),
-                           safe=ScanHistory.query.filter_by(level="Safe").count())
+                            total_scans=ScanHistory.query.count(),
+                            high_risk=ScanHistory.query.filter_by(level="High Risk").count(),
+                            safe=ScanHistory.query.filter_by(level="Safe").count())
 
 @app.route("/admin/edit/<int:id>", methods=["POST"])
 @login_required
@@ -182,15 +154,7 @@ def forgot():
         if user:
             token = serializer.dumps(email, salt='reset-password')
             link = url_for('reset_password', token=token, _external=True)
-            
-            # --- RENDER WORKAROUND ---
-            print(f"\n\n========== RESET LINK FOR {email}: {link} ==========\n\n", flush=True)
-            
-            # msg = Message("Password Reset", sender=app.config['MAIL_USERNAME'], recipients=[email])
-            # msg.body = f"Reset Link: {link}"
-            # mail.send(msg)
-            # -------------------------
-            
+            # Mail sending removed to avoid server timeout/errors
     return render_template("forgot.html")
 
 @app.route("/reset/<token>", methods=["GET","POST"])
